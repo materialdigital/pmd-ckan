@@ -106,6 +106,16 @@ If DataStore permissions are lost (read-only user cannot read), re-run:
 docker compose exec ckan ckan -c /srv/app/ckan.ini datastore set-permissions | docker compose exec -T db psql -U "$POSTGRES_USER" --set ON_ERROR_STOP=1
 ```
 
+If `datastore_search` answers **HTTP 409** and the `ckan` log says `permission denied for table <uuid>` (also visible as `[prerun] Could not initialize datastore`), the table is owned by `postgres` instead of the CKAN user. The phase 2 script repairs this; by hand:
+```bash
+docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$DATASTORE_DB" -c "select tablename, tableowner from pg_tables where schemaname = '"'"'public'"'"' and tableowner = '"'"'postgres'"'"'"'
+```
+and `ALTER TABLE public."<uuid>" OWNER TO <CKAN user>;` for each row.
+
+### File permissions on the server
+
+Create the checkout with `umask 022`. With `umask 077` (some hardened hosts) the files of the checkout are mode 600 and containers running as another user cannot read them: fuseki (`cp: cannot open '/fuseki-init/shiro.ini.tpl'`), ckan (`/srv/app/start_ckan.sh: Permission denied`) and sparklis (`open() "/etc/nginx/nginx.conf" failed (13: Permission denied)`; its config is copied into the image at build time, so rebuild with `docker compose build --no-cache sparklis`). Fix: `chmod -R go+rX config ckan-docker` (adds read access and keeps git's executable bits; do not `chmod a+rx` the scripts, git then shows mode changes and `git pull` refuses), then rebuild the images that copy files from `config/`. Keep `.env` at 600.
+
 ### Rollback
 
 - Method A: restore `pg_data_backup.tgz` into a fresh volume, switch image tag back to the old version.
