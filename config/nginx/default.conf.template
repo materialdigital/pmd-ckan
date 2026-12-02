@@ -76,6 +76,13 @@ server {
         proxy_pass http://fuseki:${FUSEKI_PORT}/favicon.ico;
     }
 
+    # Root /favicon.ico (browsers request it on pages without an icon link, e.g. Sparklis); serve CKAN's icon
+    location = /favicon.ico {
+        proxy_pass http://ckan:${CKAN_PORT}/static/favicon.png;
+        proxy_set_header Host $host;
+        expires 30d;
+    }
+
     # Named location for Fuseki static files (internal use only - fallback)
     location @fuseki_static {
         proxy_pass http://fuseki:${FUSEKI_PORT};
